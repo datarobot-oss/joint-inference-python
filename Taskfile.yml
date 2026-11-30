@@ -18,6 +18,14 @@ vars:
   COMPATIBILITY_TESTS: tests/compatibility
   # The committed OpenAPI document, shipped as package data.
   OPENAPI_PATH: src/jointfm_inference/model/service/wire_schema/openapi.json
+  # Shared opening of every deploy:* target: install the Pulumi program's
+  # dependencies and select (or create) the stack .env names.
+  DEPLOY_STACK_SETUP: |
+    export PULUMI_BACKEND_URL="${PULUMI_BACKEND_URL:-file://~}"
+    STACK="${JOINTFM_DEPLOY_STACK:-dev}"
+    uv sync --group deploy --quiet
+    cd deploy
+    pulumi stack select --create "$STACK" >/dev/null
 
 tasks:
   default:
@@ -404,12 +412,25 @@ tasks:
         exit 1
       fi
 
+  start:
+    desc: "Fill in .env with the DataRobot CLI: dr logs in, writes DATAROBOT_ENDPOINT and DATAROBOT_API_TOKEN, and asks for the rest (dr start runs this)"
+    preconditions:
+      - sh: command -v dr >/dev/null 2>&1
+        msg: "FAIL: task start needs the DataRobot CLI (https://github.com/datarobot-oss/cli); without it, copy .env.template to .env and fill it in"
+    cmd: |
+      if dr dotenv setup --if-needed && dr dotenv update; then
+        echo "OK: .env is filled in"
+      else
+        echo "FAIL: dr could not fill in .env"
+        exit 1
+      fi
+
   serve:
     desc: Serve the checkpoint that .env configures, downloading it first when .env names a URL (stop with Ctrl-C)
     dotenv: [.env]
     preconditions:
       - sh: test -f .env
-        msg: "FAIL: .env is missing; copy .env.template to .env and fill it in"
+        msg: "FAIL: .env is missing; run task start, or copy .env.template to .env and fill it in"
     cmd: |
       STATUS=0
       uv run jointfm-inference serve || STATUS=$?
@@ -453,7 +474,7 @@ tasks:
     dotenv: [.env]
     preconditions:
       - sh: test -f .env
-        msg: "FAIL: .env is missing; copy .env.template to .env and fill it in"
+        msg: "FAIL: .env is missing; run task start, or copy .env.template to .env and fill it in"
     cmd: |
       if uv run jointfm-inference profile {{.CLI_ARGS}}; then
         echo "OK: every profiled request was answered"
@@ -483,7 +504,7 @@ tasks:
       - sh: command -v docker >/dev/null 2>&1
         msg: "FAIL: docker is required for docker:run"
       - sh: test -f .env
-        msg: "FAIL: .env is missing; copy .env.template to .env and fill it in"
+        msg: "FAIL: .env is missing; run task start, or copy .env.template to .env and fill it in"
       - sh: test -n "${JOINTFM_INFERENCE_CHECKPOINT_PATH:-}"
         msg: "FAIL: set JOINTFM_INFERENCE_CHECKPOINT_PATH in .env"
     cmd: |
@@ -493,8 +514,7 @@ tasks:
       CHECKPOINT_DIR="$(cd "$CHECKPOINT_DIR" && pwd)"
       CHECKPOINT_FILE="$(basename "$JOINTFM_INFERENCE_CHECKPOINT_PATH")"
       # Pass the service settings by name rather than with --env-file, which
-      # would keep the quotes around quoted .env values; the explicit ones
-      # below win.
+      # keeps the quotes dr writes around values; the explicit ones below win.
       set --
       for NAME in $(env | sed -n 's/^\(JOINTFM_INFERENCE_[A-Z0-9_]*\)=.*/\1/p'); do
         set -- "$@" --env "$NAME"
@@ -520,6 +540,98 @@ tasks:
         echo "OK: container stopped"
       else
         echo "FAIL: container exited with an error"
+        exit 1
+      fi
+
+  deploy:preview:
+    desc: Preview what task deploy would create or change in DataRobot for the checkpoint .env configures
+    dotenv: [.env]
+    preconditions: &deploy-preconditions
+      - sh: test -f .env
+        msg: "FAIL: .env is missing; run task start, or copy .env.template to .env and fill it in"
+      - sh: command -v pulumi >/dev/null 2>&1
+        msg: "FAIL: the pulumi CLI is required; see https://www.pulumi.com/docs/install/"
+      - sh: test -n "${PULUMI_CONFIG_PASSPHRASE+set}"
+        msg: "FAIL: set PULUMI_CONFIG_PASSPHRASE in .env (it may be empty)"
+    cmd: |
+      {{.DEPLOY_STACK_SETUP}}
+      if pulumi preview {{.CLI_ARGS}}; then
+        echo "OK: previewed stack $STACK"
+      else
+        echo "FAIL: preview of stack $STACK failed"
+        exit 1
+      fi
+
+  deploy:
+    desc: "Build the image in DataRobot and run it as a Workload serving the checkpoint .env configures; pulumi up asks before applying (task deploy -- --yes skips that)"
+    dotenv: [.env]
+    preconditions: *deploy-preconditions
+    cmd: |
+      {{.DEPLOY_STACK_SETUP}}
+      if pulumi up {{.CLI_ARGS}}; then
+        echo "OK: deployed stack $STACK; endpoint: $(pulumi stack output endpoint)"
+      else
+        echo "FAIL: deploy of stack $STACK failed"
+        exit 1
+      fi
+
+  deploy:bundles:
+    desc: List the resource bundles the DataRobot cluster in .env offers Workloads; any ID is a valid JOINTFM_DEPLOY_BUNDLE
+    dotenv: [.env]
+    preconditions:
+      - sh: test -f .env
+        msg: "FAIL: .env is missing; run task start, or copy .env.template to .env and fill it in"
+      - sh: test -n "${DATAROBOT_ENDPOINT:-}" && test -n "${DATAROBOT_API_TOKEN:-}"
+        msg: "FAIL: set DATAROBOT_ENDPOINT and DATAROBOT_API_TOKEN in .env"
+    cmd: |
+      uv sync --group deploy --quiet
+      if uv run python deploy/bundles.py; then
+        echo "OK: listed the Workload bundles at $DATAROBOT_ENDPOINT"
+      else
+        echo "FAIL: could not list the Workload bundles at $DATAROBOT_ENDPOINT"
+        exit 1
+      fi
+
+  deploy:outputs:
+    desc: Print the deployed Workload's endpoint and IDs
+    dotenv: [.env]
+    preconditions: *deploy-preconditions
+    cmd: |
+      {{.DEPLOY_STACK_SETUP}}
+      if pulumi stack output --json; then
+        echo "OK: printed the outputs of stack $STACK"
+      else
+        echo "FAIL: could not read the outputs of stack $STACK"
+        exit 1
+      fi
+
+  deploy:probe:
+    desc: Probe the deployed Workload's health and every return mode it advertises, authenticating with DATAROBOT_API_TOKEN
+    dotenv: [.env]
+    preconditions: *deploy-preconditions
+    cmd: |
+      {{.DEPLOY_STACK_SETUP}}
+      ENDPOINT="$(pulumi stack output endpoint)"
+      cd ..
+      if uv run jointfm-inference probe --service-url "$ENDPOINT" \
+        --header "Authorization: Bearer $DATAROBOT_API_TOKEN" \
+        --timeout-seconds 120 {{.CLI_ARGS}}; then
+        echo "OK: the Workload at $ENDPOINT answered every advertised return mode"
+      else
+        echo "FAIL: probing the Workload at $ENDPOINT failed"
+        exit 1
+      fi
+
+  deploy:destroy:
+    desc: Delete the Workload and Artifact of the stack .env names; pulumi asks before deleting
+    dotenv: [.env]
+    preconditions: *deploy-preconditions
+    cmd: |
+      {{.DEPLOY_STACK_SETUP}}
+      if pulumi destroy {{.CLI_ARGS}}; then
+        echo "OK: destroyed stack $STACK"
+      else
+        echo "FAIL: destroy of stack $STACK failed"
         exit 1
       fi
 

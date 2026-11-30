@@ -69,12 +69,12 @@ The `task` targets serve from a clone of this repository instead and read the se
 ```sh
 git clone https://github.com/datarobot-oss/joint-inference-python.git
 cd joint-inference-python
-cp .env.template .env   # then set the weights file in .env
+cp .env.template .env   # or task start, which asks with the DataRobot CLI
 task serve              # creates the environment on first use; stop with Ctrl-C
 task probe              # from a second shell
 ```
 
-In `.env`, set `JOINTFM_INFERENCE_CHECKPOINT_PATH` to the weights file, or to where it should be downloaded together with `JOINTFM_INFERENCE_CHECKPOINT_URL` and `JOINTFM_INFERENCE_CHECKPOINT_SHA256`.
+In `.env`, set `JOINTFM_INFERENCE_CHECKPOINT_PATH` to the weights file, or to where it should be downloaded together with `JOINTFM_INFERENCE_CHECKPOINT_URL` and `JOINTFM_INFERENCE_CHECKPOINT_SHA256`. With the [DataRobot CLI](https://github.com/datarobot-oss/cli), `task start` writes `.env` instead (see [Configuration](#configuration)), and the same `.env` also [deploys to DataRobot](#deploying-to-datarobot).
 
 ## Start from Python
 
@@ -129,6 +129,8 @@ With `JOINTFM_INFERENCE_MAX_CONCURRENT_REQUESTS` above 1, each concurrent reques
 
 `jointfm-inference serve` takes no options: it reads every setting from `JOINTFM_INFERENCE_*` environment variables, and the `Taskfile` targets load them from `.env`, a git-ignored file that [.env.template](https://github.com/datarobot-oss/joint-inference-python/blob/main/.env.template) documents. The checkpoint is either already at `JOINTFM_INFERENCE_CHECKPOINT_PATH` or downloaded there at startup from `JOINTFM_INFERENCE_CHECKPOINT_URL`. A download needs the file's SHA-256 digest: it streams into a temporary file, is verified, and only then moves into place, and a file already at the path is reused only when its digest matches, so changing the URL never serves the old weights. The service stops cleanly on SIGINT or SIGTERM.
 
+With the [DataRobot CLI](https://github.com/datarobot-oss/cli), `task start` (or `dr start`) writes `.env` instead of the copy: `dr` logs in to DataRobot, fills in `DATAROBOT_ENDPOINT` and `DATAROBOT_API_TOKEN`, and asks for the checkpoint and the deploy settings that [.datarobot/cli/jointfm.yaml](https://github.com/datarobot-oss/joint-inference-python/blob/main/.datarobot/cli/jointfm.yaml) defines. The optional settings stay documented in `.env.template`; add any of them to `.env` by hand, and `dr` keeps them on later runs.
+
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `JOINTFM_INFERENCE_CHECKPOINT_PATH` | required | Checkpoint file to serve, or to download to |
@@ -168,6 +170,24 @@ docker run --rm -p 8080:8080 -v "$PWD/models:/models" jointfm-inference:<version
 ```
 
 `task docker:run` does this from `.env`: it passes every `JOINTFM_INFERENCE_*` setting on to the container, mounts the directory of `JOINTFM_INFERENCE_CHECKPOINT_PATH` at `/models` and a set `JOINTFM_INFERENCE_LOG_DIR` at `/logs`, runs as the calling user so a downloaded file belongs to them, and publishes the container's port 8080 at `.env`'s bind host and port. Options after `--` reach `docker run`, such as `task docker:run -- --gpus all` together with `JOINTFM_INFERENCE_DEVICE=cuda`.
+
+## Deploying to DataRobot
+
+The same `.env` that `task serve` reads also deploys the service to DataRobot as a Workload, a container DataRobot runs and scales. Fill in the deploy section of [.env.template](https://github.com/datarobot-oss/joint-inference-python/blob/main/.env.template) (a DataRobot API endpoint and token, a Pulumi passphrase, and optionally a resource bundle), install the [Pulumi CLI](https://www.pulumi.com/docs/install/), and run:
+
+```sh
+task deploy:bundles   # list the resource bundles the cluster offers
+task deploy:preview   # show what would be created or changed
+task deploy           # build the image in DataRobot and start the Workload
+task deploy:probe     # check /healthz and every return mode through DataRobot
+task deploy:destroy   # delete the Workload and its image
+```
+
+The [Pulumi program](https://github.com/datarobot-oss/joint-inference-python/blob/main/deploy/stack.py) needs neither docker nor an image registry: it stages a build context under `deploy/build/` and DataRobot builds the image from it. That context is the [container](https://github.com/datarobot-oss/joint-inference-python/blob/main/container/Dockerfile) build plus one [extra stage](https://github.com/datarobot-oss/joint-inference-python/blob/main/deploy/bundled.Dockerfile) that copies the checkpoint at `JOINTFM_INFERENCE_CHECKPOINT_PATH` into the image, so the checkpoint must be a file on the deploying machine; the download settings are not used. The optional service settings of `.env` pass through to the container.
+
+`JOINTFM_DEPLOY_BUNDLE` picks the node each replica runs on, from the cluster's catalog of resource bundles (default `cpu.5xlarge`, 2 CPU and 8 GiB); `task deploy:bundles` lists them. A bundle with a GPU runs the model on CUDA: the deploy sets `JOINTFM_INFERENCE_DEVICE=cuda`, and refuses a device in `.env` that disagrees with the bundle. `JOINTFM_DEPLOY_CPU`, `JOINTFM_DEPLOY_MEMORY`, and `JOINTFM_DEPLOY_GPU` optionally narrow the container's share of the bundle, and the deploy refuses an override the bundle cannot hold, before it stages or uploads anything. `JOINTFM_DEPLOY_REPLICAS` sets the replica count. Both routes require a DataRobot API token as a bearer token: `{"Authorization": "Bearer <token>"}` on requests to `<endpoint>/healthz` and `<endpoint>/predict`, where `task deploy:outputs` prints the endpoint.
+
+Pulumi records what it created in a state backend, by default the local `~/.pulumi`; set `PULUMI_BACKEND_URL` to share state between machines. `JOINTFM_DEPLOY_STACK` names the stack, and each stack is one Workload.
 
 ## Releases
 
