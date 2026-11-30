@@ -33,6 +33,7 @@ Run `task pre-commit` and fix every reported issue before opening a pull request
 | Task | What it does |
 |---|---|
 | `task setup` | Create or reuse `.venv`, sync all dependency groups, install the git hooks, ripgrep, and typos |
+| `task start` | Write `.env` with the DataRobot CLI, which also logs in and fills in the DataRobot endpoint and token |
 | `task run -- <command>` | Run a command inside the project environment |
 | `task test` | Run the unit tests |
 | `task coverage` | Run the unit tests and enforce the coverage floor |
@@ -51,6 +52,9 @@ Run `task pre-commit` and fix every reported issue before opening a pull request
 | `task schema:check` | Fail when the committed OpenAPI document differs from the one the code generates, writing nothing |
 | `task serve` | Serve the checkpoint `.env` configures, downloading it first when `.env` names a URL |
 | `task serve:tiny` | Serve an untrained tiny checkpoint on the CPU, without `.env`, from which the client captures its test fixtures |
+| `task deploy:preview`, `task deploy`, `task deploy:destroy` | Preview, apply, or delete the DataRobot Workload serving the checkpoint `.env` configures |
+| `task deploy:outputs`, `task deploy:probe` | Print the deployed Workload's endpoint and IDs, or probe it through DataRobot |
+| `task deploy:bundles` | List the resource bundles the DataRobot cluster offers Workloads |
 | `task probe` | Probe the local service, or the services named after `--` |
 | `task docker:build` | Build the container image, which holds no weights |
 | `task docker:run` | Run the container image on the checkpoint `.env` configures |
