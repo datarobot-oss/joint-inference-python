@@ -26,7 +26,7 @@ from collections.abc import Mapping
 from dataclasses import asdict, dataclass, fields
 from typing import Any
 
-from jointfm_inference.model.checkpoint import (
+from jointfm_inference.interface.checkpoint import (
     CHECKPOINT_CAPACITY_ENVELOPE_KEY,
     CHECKPOINT_INFERENCE_METADATA_KEY,
 )

@@ -27,13 +27,13 @@ from typing import Any
 import pytest
 import torch
 
-from jointfm_inference.model.checkpoint import (
+from jointfm_inference.interface.checkpoint import (
     CHECKPOINT_FORMAT_VERSION,
     CHECKPOINT_FORMAT_VERSION_KEY,
     CHECKPOINT_RUNTIME_METADATA_KEY,
     read_checkpoint_file,
 )
-from jointfm_inference.model.jointfm_1.loader import load_model_from_checkpoint
+from jointfm_inference.interpreters.jointfm_1.loader import load_model_from_checkpoint
 
 CHECKPOINTS = Path(__file__).parent / "jointfm_1_checkpoints"
 OUTPUTS_SUFFIX = ".outputs"

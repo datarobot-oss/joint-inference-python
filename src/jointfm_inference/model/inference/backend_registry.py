@@ -17,20 +17,28 @@
 A distribution registers the serving backend of one generation as an entry
 point of :data:`INFERENCE_BACKEND_ENTRY_POINT_GROUP`, named by the
 generation's checkpoint generation marker and pointing at a
-:class:`~jointfm_inference.model.inference.contract.ServingBackend` object. The registry
+:class:`~jointfm_inference.interface.contract.ServingBackend` object. The registry
 loads only the entry point a checkpoint names, so serving one generation never
 imports another generation's backend, and no caller has to register anything
 at startup: installing the distribution is the registration.
+
+This server bundles a backend for each generation it serves openly. A backend
+registered by an installed wheel replaces the bundled one for its generation,
+and the bundled one serves only when no wheel registers that generation.
 """
 
 from __future__ import annotations
 
-from importlib.metadata import entry_points
+import logging
+from importlib.metadata import EntryPoint, entry_points
 from typing import Final
 
-from .contract import ServingBackend
+from jointfm_inference.interface.contract import ServingBackend
 
 INFERENCE_BACKEND_ENTRY_POINT_GROUP: Final = "jointfm_inference.backends"
+_BUNDLED_PACKAGE: Final = __name__.split(".")[0]
+
+logger = logging.getLogger(__name__)
 
 
 class UnregisteredGenerationError(LookupError):
@@ -47,13 +55,22 @@ def registered_generations() -> tuple[str, ...]:
     )
 
 
+def _is_bundled(entry_point: EntryPoint) -> bool:
+    return entry_point.module.split(".")[0] == _BUNDLED_PACKAGE
+
+
 def resolve_serving_backend(generation: str) -> ServingBackend:
     """Return the serving backend registered for ``generation``.
 
+    A backend an installed wheel registers takes precedence over the one this
+    server bundles, so installing a generation's interpreter wheel is how a
+    deployment replaces the bundled interpreter. The bundled backend serves
+    only when no wheel registers ``generation``. The choice is made once, when
+    a checkpoint loads, and logged.
+
     Raises:
-        UnregisteredGenerationError: when no installed distribution registers
-            ``generation``; there is no fallback to another backend.
-        RuntimeError: when several distributions register ``generation``,
+        UnregisteredGenerationError: when nothing registers ``generation``.
+        RuntimeError: when several installed wheels register ``generation``,
             since the registry cannot tell which one is meant.
         TypeError: when the registered object is not a ``ServingBackend``.
         ValueError: when the registered backend reports another generation
@@ -67,12 +84,24 @@ def resolve_serving_backend(generation: str) -> ServingBackend:
             f"A distribution registers one under the "
             f"{INFERENCE_BACKEND_ENTRY_POINT_GROUP!r} entry-point group."
         )
-    if len(matches) > 1:
+    installed = [entry_point for entry_point in matches if not _is_bundled(entry_point)]
+    if len(installed) > 1:
         raise RuntimeError(
-            f"several serving backends are registered for checkpoint generation "
-            f"{generation!r}: {sorted(entry_point.value for entry_point in matches)}"
+            f"several installed serving backends are registered for checkpoint "
+            f"generation {generation!r}: {sorted(entry_point.value for entry_point in installed)}; "
+            f"install one interpreter wheel per generation"
         )
-    (entry_point,) = matches
+    (entry_point,) = installed or list(matches)
+    if installed:
+        logger.info(
+            "serving %s with the installed backend %s instead of the bundled one",
+            generation,
+            entry_point.value,
+        )
+    else:
+        logger.info(
+            "serving %s with the bundled backend %s", generation, entry_point.value
+        )
     backend = entry_point.load()
     if not isinstance(backend, ServingBackend):
         raise TypeError(

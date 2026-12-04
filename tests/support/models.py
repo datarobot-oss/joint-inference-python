@@ -20,7 +20,7 @@ from typing import Any
 
 import torch
 
-from jointfm_inference.model.checkpoint import (
+from jointfm_inference.interface.checkpoint import (
     CHECKPOINT_CAPACITY_ENVELOPE_KEY,
     CHECKPOINT_CFG_KEY,
     CHECKPOINT_FORMAT_VERSION,
@@ -31,13 +31,13 @@ from jointfm_inference.model.checkpoint import (
     CHECKPOINT_RUNTIME_METADATA_KEY,
     CHECKPOINT_TIME_INDEX_SUPPORT_KEY,
     CHECKPOINT_WEIGHTS_DTYPE_KEY,
-    JOINTFM_1_GENERATION,
 )
-from jointfm_inference.model.inference.time_index import (
+from jointfm_inference.interpreters.jointfm_1 import JOINTFM_1_GENERATION
+from jointfm_inference.interface.time_index import (
     DISCRETE_GRID_TIME_INDEX_ENCODING,
 )
-from jointfm_inference.model.jointfm_1.config import JointFMConfig
-from jointfm_inference.model.jointfm_1.model import JointFM
+from jointfm_inference.interpreters.jointfm_1.config import JointFMConfig
+from jointfm_inference.interpreters.jointfm_1.model import JointFM
 
 TINY_CONFIG = JointFMConfig(
     num_layers=2,

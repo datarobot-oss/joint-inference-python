@@ -33,7 +33,7 @@ from collections import defaultdict
 from http import HTTPStatus
 from typing import Any, Mapping, Sequence
 
-from jointfm_inference.model.inference.conditional_query import ConditionRequest
+from jointfm_inference.interface.conditions import ConditionRequest
 
 from .column_specs import ColumnSpec
 from .errors import ServiceError, ServiceErrorCode

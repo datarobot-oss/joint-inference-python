@@ -33,12 +33,12 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from jointfm_inference.core.version import package_version
-from jointfm_inference.model.checkpoint import file_sha256
+from jointfm_inference.interface.checkpoint import file_sha256
 from jointfm_inference.model.inference import (
     DEFAULT_INFERENCE_PRECISION,
     CapacityEnvelope,
 )
-from jointfm_inference.model.precision import MODEL_PRECISIONS
+from jointfm_inference.interface.precision import MODEL_PRECISIONS
 from jointfm_inference.service_settings import (
     BIND_HOST_ENV,
     CHECKPOINT_PATH_ENV,

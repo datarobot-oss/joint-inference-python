@@ -28,9 +28,8 @@ from typing import Any
 import pytest
 import torch
 
-from jointfm_inference.model.inference import (
-    ConditionalReadOut,
-    ConditionRequest,
+from jointfm_inference.interface.conditions import ConditionalReadOut, ConditionRequest
+from jointfm_inference.interpreters.jointfm_1.conditional_query import (
     condition_at_position,
 )
 from jointfm_inference.model.service import ServiceError

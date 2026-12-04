@@ -24,11 +24,11 @@ import numpy as np
 import pandas as pd
 import torch
 
-from jointfm_inference.data.time_index import (
-    absolute_datetime_positions,
+from jointfm_inference.data.time_index import absolute_datetime_positions
+from jointfm_inference.interface.time_index import (
     positions_within_relative_step_tolerance,
 )
-from jointfm_inference.data.types import (
+from jointfm_inference.interface.sample import (
     METADATA_COLUMN_NAMES_KEY,
     METADATA_TIME_INDEX_KEY,
     ROLES,

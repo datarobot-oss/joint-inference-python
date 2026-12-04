@@ -28,7 +28,7 @@ import pytest
 import torch
 
 from jointfm_inference.model.inference import DEFAULT_INFERENCE_PRECISION
-from jointfm_inference.model.jointfm_1.model import JointFM
+from jointfm_inference.interpreters.jointfm_1.model import JointFM
 from jointfm_inference.model.service import JointFMHTTPService
 from jointfm_inference.model.service.constants import DEFAULT_SCHEMA_VERSION
 

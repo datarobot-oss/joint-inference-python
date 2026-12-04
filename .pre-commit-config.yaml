@@ -7,13 +7,14 @@ default_stages: [pre-commit]
 repos:
   - repo: local
     hooks:
+      # Fixes only the staged Python files, so a commit without one starts no
+      # container; `task license-check` still covers the whole tree.
       - id: insert-license
         name: insert license header
         entry: apache/skywalking-eyes:0.8.0 -c .licenserc.yaml header fix
         language: docker_image
-        pass_filenames: false
+        types: [python]
         require_serial: true
-        always_run: true
       - id: leak-guard-message
         name: leak guard (commit message)
         entry: uv run python scripts/leak_guard.py message

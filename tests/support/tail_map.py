@@ -27,8 +27,8 @@ import torch
 from scipy import stats
 from scipy.special import logsumexp, stdtr
 
-from jointfm_inference.model.jointfm_1.marginals import attach_column_anchors
-from jointfm_inference.model.jointfm_1.tail_map import (
+from jointfm_inference.interpreters.jointfm_1.marginals import attach_column_anchors
+from jointfm_inference.interpreters.jointfm_1.tail_map import (
     ANCHOR_LOCATION_KEY,
     ANCHOR_SCALE_KEY,
     TAIL_LOWER_KEY,

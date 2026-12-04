@@ -65,3 +65,12 @@ def test_the_image_serves_from_the_models_volume() -> None:
     assert "JOINTFM_INFERENCE_CHECKPOINT_PATH=/models/jointfm.pt" in _instructions(
         "ENV"
     )
+
+
+def test_the_runtime_runs_the_python_the_environment_was_built_for() -> None:
+    # The built environment keeps its packages under lib/python3.X, so a runtime
+    # on another minor version starts without them.
+    builder, runtime = (line.split()[0] for line in _instructions("FROM"))
+    builder_python = builder.split("-python")[1].split("-")[0]
+    runtime_python = runtime.split(":")[1].split("-")[0]
+    assert runtime_python == builder_python, (builder, runtime)

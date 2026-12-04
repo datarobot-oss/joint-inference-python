@@ -32,7 +32,7 @@ import torch
 
 import jointfm_inference.model.service.server as service_server
 from jointfm_inference.data.adapters import ColumnSpec
-from jointfm_inference.model.checkpoint import JOINTFM_1_GENERATION
+from jointfm_inference.interpreters.jointfm_1 import JOINTFM_1_GENERATION
 from jointfm_inference.model.service import (
     DEFAULT_SCHEMA_VERSION,
     InferenceServiceConfig,

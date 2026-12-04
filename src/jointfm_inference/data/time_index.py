@@ -29,14 +29,13 @@ import numpy as np
 import pandas as pd
 import torch
 
-from jointfm_inference.data.types import (
+from jointfm_inference.interface.sample import (
     INERT_VALUE_FILLER,
     METADATA_TIME_INDEX_KEY,
     CanonicalSample,
 )
 
 DEFAULT_ABSOLUTE_DATETIME_SCALE_SECONDS: Final = 365.25 * 24.0 * 60.0 * 60.0
-RELATIVE_GRID_STEP_TOLERANCE: Final = 1e-9
 NANOSECONDS_PER_SECOND: Final = 1e9
 
 TIME_INDEX_ORIGIN_NS_KEY: Final = "time_origin_ns"
@@ -51,24 +50,6 @@ TIME_INDEX_DATA_TIMEZONE_KEY: Final = "data_timezone"
 def _data_timezone(dt_index: pd.DatetimeIndex) -> str | None:
     """Return the zone a ``DatetimeIndex`` carries, ``None`` when naive."""
     return None if dt_index.tz is None else str(dt_index.tz)
-
-
-def positions_within_relative_step_tolerance(
-    actual_positions: torch.Tensor,
-    expected_positions: torch.Tensor,
-    *,
-    step_scale: float,
-    relative_tolerance: float = RELATIVE_GRID_STEP_TOLERANCE,
-) -> bool:
-    """Return whether every position residual stays within a relative grid step."""
-    if actual_positions.shape != expected_positions.shape:
-        raise ValueError("actual_positions and expected_positions must have one shape")
-    if step_scale <= 0.0:
-        raise ValueError("step_scale must be positive")
-    residual = torch.abs(actual_positions - expected_positions)
-    return bool(
-        torch.all(residual <= float(step_scale) * float(relative_tolerance)).item()
-    )
 
 
 def _to_datetime_index(raw_time: pd.Series | Sequence[Any]) -> pd.DatetimeIndex:
@@ -249,8 +230,6 @@ def build_canonical_query_sample(
 
 __all__ = [
     "DEFAULT_ABSOLUTE_DATETIME_SCALE_SECONDS",
-    "RELATIVE_GRID_STEP_TOLERANCE",
     "absolute_datetime_positions",
     "build_canonical_query_sample",
-    "positions_within_relative_step_tolerance",
 ]

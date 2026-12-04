@@ -23,7 +23,7 @@ from pathlib import Path
 import pytest
 
 from jointfm_inference import cli
-from jointfm_inference.core import timing
+from jointfm_inference.interface import timing
 from jointfm_inference.model import profile
 from jointfm_inference.model.profile import (
     REPORTED_STAGES,

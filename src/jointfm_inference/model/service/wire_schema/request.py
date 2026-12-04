@@ -25,8 +25,8 @@ from collections.abc import Mapping
 from typing import Any, Final
 
 from jointfm_inference.data.time_index import DEFAULT_ABSOLUTE_DATETIME_SCALE_SECONDS
-from jointfm_inference.data.types import TIME_INDEX_MODES
-from jointfm_inference.model.inference.adapter import DEFAULT_MAX_REDRAWS
+from jointfm_inference.interface.sample import TIME_INDEX_MODES
+from jointfm_inference.interface.bounds import DEFAULT_MAX_REDRAWS
 
 from ..constants import DEFAULT_SCHEMA_VERSION
 from .fields import (

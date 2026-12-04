@@ -20,7 +20,7 @@ from typing import Any, Optional, Union
 
 import torch
 
-from jointfm_inference.model.checkpoint import (
+from jointfm_inference.interface.checkpoint import (
     read_checkpoint_file,
     require_checkpoint_format,
 )

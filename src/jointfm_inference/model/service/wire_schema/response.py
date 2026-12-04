@@ -26,9 +26,8 @@ from collections.abc import Mapping
 from dataclasses import fields
 from typing import Any, Final
 
-from jointfm_inference.model.checkpoint import JOINTFM_1_GENERATION
 from jointfm_inference.model.inference.capacity_envelope import CapacityEnvelope
-from jointfm_inference.model.inference.contract import NO_TAIL_MAP
+from jointfm_inference.interface.contract import NO_TAIL_MAP
 
 from ..constants import DEFAULT_SCHEMA_VERSION
 from ..errors import ERROR_VALUE_FIELDS
@@ -158,7 +157,7 @@ HEALTH_FIELDS: Final = _all_required(
     WireField(
         "generation",
         _STRING,
-        f"The generation of the served checkpoint, such as `{JOINTFM_1_GENERATION}`.",
+        "The generation of the served checkpoint, such as `jointfm-1`.",
     ),
     WireField("head", _STRING, "The kind of the served model's output head."),
     WireField(

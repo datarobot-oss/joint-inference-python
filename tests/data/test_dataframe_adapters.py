@@ -26,7 +26,7 @@ from jointfm_inference.data.adapters import (
     DataFrameSchema,
     dataframe_to_canonical,
 )
-from jointfm_inference.data.types import TimeIndexModeLiteral
+from jointfm_inference.interface.sample import TimeIndexModeLiteral
 
 SECONDS_PER_DAY = 86400.0
 

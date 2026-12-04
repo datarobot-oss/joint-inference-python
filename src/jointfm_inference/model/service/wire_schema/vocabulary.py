@@ -28,12 +28,12 @@ from __future__ import annotations
 
 from typing import Final
 
-from jointfm_inference.data.types import ROLES, TIME_INDEX_MODES
-from jointfm_inference.model.inference.contract import INFERENCE_RETURN_MODES
-from jointfm_inference.model.inference.time_index import (
+from jointfm_inference.interface.sample import ROLES, TIME_INDEX_MODES
+from jointfm_inference.interface.contract import INFERENCE_RETURN_MODES
+from jointfm_inference.interface.time_index import (
     DISCRETE_GRID_TIME_INDEX_ENCODING,
 )
-from jointfm_inference.model.precision import MODEL_PRECISIONS
+from jointfm_inference.interface.precision import MODEL_PRECISIONS
 
 from ..errors import ERROR_VALUE_FIELDS, ServiceErrorCode
 from .fields import WireValue, described_values, values_of
