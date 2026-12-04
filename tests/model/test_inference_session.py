@@ -23,33 +23,37 @@ import pytest
 import torch
 
 import jointfm_inference.model.inference.checkpoint as inference_checkpoint
-from jointfm_inference.data.types import CanonicalSample
-from jointfm_inference.model.checkpoint import (
+from jointfm_inference.interface.sample import CanonicalSample
+from jointfm_inference.interface.checkpoint import (
     CHECKPOINT_CAPACITY_ENVELOPE_KEY,
     CHECKPOINT_INFERENCE_METADATA_KEY,
     CHECKPOINT_MODEL_STATE_KEY,
     CHECKPOINT_TIME_INDEX_SUPPORT_KEY,
-    JOINTFM_1_GENERATION,
     read_checkpoint_file,
 )
-from jointfm_inference.model.inference import (
-    DEFAULT_INFERENCE_PRECISION,
-    DISCRETE_GRID_TIME_INDEX_ENCODING,
-    INFERENCE_RETURN_MODES,
+from jointfm_inference.interpreters.jointfm_1 import JOINTFM_1_GENERATION
+from jointfm_inference.interface.contract import (
     CanonicalInferenceRequest,
+    INFERENCE_RETURN_MODES,
     InferenceRequestError,
-    JointFM1DistributionResult,
-    JointFMInferenceSession,
+)
+from jointfm_inference.interface.time_index import (
+    DISCRETE_GRID_TIME_INDEX_ENCODING,
     TimeIndexSupport,
 )
-from jointfm_inference.model.inference.jointfm_1_backend import (
+from jointfm_inference.interpreters.jointfm_1.result import JointFM1DistributionResult
+from jointfm_inference.model.inference import (
+    DEFAULT_INFERENCE_PRECISION,
+    JointFMInferenceSession,
+)
+from jointfm_inference.interpreters.jointfm_1.backend import (
     DECODING_STRATEGY,
     JointFM1InferenceBackend,
 )
-from jointfm_inference.model.inference.time_index import (
+from jointfm_inference.interface.time_index import (
     time_index_support_from_checkpoint,
 )
-from jointfm_inference.model.jointfm_1.model import JointFM
+from jointfm_inference.interpreters.jointfm_1.model import JointFM
 
 from tests.support.models import (
     TINY_CAPACITY_ENVELOPE,

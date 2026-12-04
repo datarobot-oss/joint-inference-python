@@ -27,7 +27,8 @@ from urllib.error import HTTPError
 
 import pytest
 
-from jointfm_inference.model.checkpoint import JOINTFM_1_GENERATION, file_sha256
+from jointfm_inference.interface.checkpoint import file_sha256
+from jointfm_inference.interpreters.jointfm_1 import JOINTFM_1_GENERATION
 from jointfm_inference.model.service import create_service_from_env
 from jointfm_inference.model.service.checkpoint_source import (
     CHECKPOINT_FILE_MODE,

@@ -26,7 +26,7 @@ import numpy as np
 import pytest
 import torch
 
-from jointfm_inference.model.jointfm_1.model import JointFM
+from jointfm_inference.interpreters.jointfm_1.model import JointFM
 from jointfm_inference.model.service import (
     DEFAULT_SCHEMA_VERSION,
     JointFMHTTPService,

@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from jointfm_inference.model.checkpoint import (
+from jointfm_inference.interface.checkpoint import (
     CHECKPOINT_CAPACITY_ENVELOPE_KEY,
     CHECKPOINT_INFERENCE_METADATA_KEY,
 )

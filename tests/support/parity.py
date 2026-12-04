@@ -30,7 +30,7 @@ import torch
 from scipy import stats
 from torch import Tensor
 
-from jointfm_inference.model.jointfm_1.marginals import component_marginal_scales
+from jointfm_inference.interpreters.jointfm_1.marginals import component_marginal_scales
 
 # Standard errors an exact summary may lie from its Monte Carlo estimate. Wide
 # enough that a pinned draw of a correct head passes in every cell of a small

@@ -36,7 +36,7 @@ from jsonschema.protocols import Validator
 import pytest
 
 from jointfm_inference.cli import main
-from jointfm_inference.model.inference.jointfm_1_backend import DECODING_STRATEGY
+from jointfm_inference.interpreters.jointfm_1.backend import DECODING_STRATEGY
 from jointfm_inference.model.service import JointFMHTTPService, ServiceError
 from jointfm_inference.model.service.http_handler import _handler_class
 from jointfm_inference.model.service.wire_schema import (

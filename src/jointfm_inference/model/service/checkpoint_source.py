@@ -33,7 +33,7 @@ import tempfile
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-from jointfm_inference.model.checkpoint import file_sha256
+from jointfm_inference.interface.checkpoint import file_sha256
 
 from .config import InferenceServiceConfig
 

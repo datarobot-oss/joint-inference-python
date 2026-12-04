@@ -18,8 +18,8 @@ import math
 
 import torch
 
-from jointfm_inference.model.inference import PredictorAdapter
-from jointfm_inference.model.jointfm_1.head import StudentTHead
+from jointfm_inference.interpreters.jointfm_1.adapter import PredictorAdapter
+from jointfm_inference.interpreters.jointfm_1.head import StudentTHead
 
 TINY_HEAD_WIDTH = 4
 HEAD_SEED = 0

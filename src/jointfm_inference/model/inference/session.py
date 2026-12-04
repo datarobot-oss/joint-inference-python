@@ -29,17 +29,17 @@ from typing import Any, Optional, Union
 
 import torch
 
-from jointfm_inference.model.precision import resolve_autocast_dtype
+from jointfm_inference.interface.precision import resolve_autocast_dtype
 
 from .backend_registry import resolve_serving_backend
 from .capacity_envelope import CapacityEnvelope, capacity_envelope_from_checkpoint
 from .checkpoint import load_inference_components
-from .contract import (
+from jointfm_inference.interface.contract import (
     CanonicalInferenceRequest,
     InferenceBackend,
     InferenceDistributionResult,
 )
-from .time_index import TimeIndexSupport
+from jointfm_inference.interface.time_index import TimeIndexSupport
 
 # Runs matmuls and attention on tensor cores at half the activation memory.
 DEFAULT_INFERENCE_PRECISION = "bf16"

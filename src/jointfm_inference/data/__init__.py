@@ -12,4 +12,4 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Canonical samples, request times, and DataFrame conversion."""
+"""Request times and DataFrame conversion into canonical samples."""

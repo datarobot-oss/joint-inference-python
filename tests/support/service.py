@@ -19,9 +19,9 @@ from typing import Any
 
 import pytest
 
-from jointfm_inference.model.checkpoint import JOINTFM_1_GENERATION
+from jointfm_inference.interpreters.jointfm_1 import JOINTFM_1_GENERATION
 from jointfm_inference.model.inference import JointFMInferenceSession
-from jointfm_inference.model.jointfm_1.model import JointFM
+from jointfm_inference.interpreters.jointfm_1.model import JointFM
 from jointfm_inference.model.service import (
     DEFAULT_SCHEMA_VERSION,
     InferenceServiceConfig,

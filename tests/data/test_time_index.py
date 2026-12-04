@@ -29,9 +29,11 @@ from jointfm_inference.data.time_index import (
     DEFAULT_ABSOLUTE_DATETIME_SCALE_SECONDS,
     absolute_datetime_positions,
     build_canonical_query_sample,
+)
+from jointfm_inference.interface.time_index import (
     positions_within_relative_step_tolerance,
 )
-from jointfm_inference.data.types import INERT_VALUE_FILLER, CanonicalSample
+from jointfm_inference.interface.sample import INERT_VALUE_FILLER, CanonicalSample
 
 SECONDS_PER_DAY = 86400.0
 

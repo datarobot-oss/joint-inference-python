@@ -16,6 +16,10 @@
 
 from __future__ import annotations
 
+import copy
+import logging
+import sys
+import types
 from importlib.metadata import EntryPoint, EntryPoints
 from pathlib import Path
 
@@ -24,28 +28,29 @@ import torch
 
 import jointfm_inference.model.inference.backend_registry as backend_registry
 import jointfm_inference.model.inference.checkpoint as checkpoint_loading
-from jointfm_inference.model.checkpoint import (
+from jointfm_inference.interface.checkpoint import (
     CHECKPOINT_FORMAT_VERSION,
     CHECKPOINT_FORMAT_VERSION_KEY,
     CHECKPOINT_GENERATION_KEY,
     CHECKPOINT_RUNTIME_METADATA_KEY,
-    JOINTFM_1_GENERATION,
 )
+from jointfm_inference.interpreters.jointfm_1 import JOINTFM_1_GENERATION
+from jointfm_inference.interpreters.jointfm_1.backend import JOINTFM_1_SERVING_BACKEND
+from jointfm_inference.interface.contract import ServingBackend
 from jointfm_inference.model.inference import (
     INFERENCE_BACKEND_ENTRY_POINT_GROUP,
     JointFMInferenceSession,
-    ServingBackend,
-    UnregisteredGenerationError,
     registered_generations,
     resolve_serving_backend,
+    UnregisteredGenerationError,
 )
 from jointfm_inference.model.inference.checkpoint import load_inference_components
-from jointfm_inference.model.jointfm_1.model import JointFM
+from jointfm_inference.interpreters.jointfm_1.model import JointFM
 
 from tests.support.models import checkpoint_mapping, tiny_model
 
 _JOINTFM_1_VALUE = (
-    "jointfm_inference.model.inference.jointfm_1_backend:JOINTFM_1_SERVING_BACKEND"
+    "jointfm_inference.interpreters.jointfm_1.backend:JOINTFM_1_SERVING_BACKEND"
 )
 _OTHER_GENERATION = "another-generation"
 
@@ -84,18 +89,58 @@ def test_an_unregistered_generation_names_the_registered_ones(
         resolve_serving_backend(_OTHER_GENERATION)
 
 
-def test_two_registrations_of_one_generation_are_refused(
+def _install_wheel_backend(monkeypatch: pytest.MonkeyPatch, module_name: str) -> object:
+    """Make ``module_name:BACKEND`` importable as a wheel's own jointfm-1 backend."""
+    backend = copy.copy(JOINTFM_1_SERVING_BACKEND)
+    module = types.ModuleType(module_name)
+    module.__dict__["BACKEND"] = backend
+    monkeypatch.setitem(sys.modules, module_name, module)
+    return backend
+
+
+def test_an_installed_wheel_backend_takes_precedence_over_the_bundled_one(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    wheel_backend = _install_wheel_backend(monkeypatch, "wheel_interpreter")
+    _install_entry_points(
+        monkeypatch,
+        [
+            (JOINTFM_1_GENERATION, _JOINTFM_1_VALUE),
+            (JOINTFM_1_GENERATION, "wheel_interpreter:BACKEND"),
+        ],
+    )
+
+    with caplog.at_level(logging.INFO, logger=backend_registry.__name__):
+        assert resolve_serving_backend(JOINTFM_1_GENERATION) is wheel_backend
+    assert "wheel_interpreter:BACKEND" in caplog.text
+    assert "instead of the bundled" in caplog.text
+
+
+def test_the_bundled_backend_serves_when_no_wheel_registers_the_generation(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    _install_entry_points(monkeypatch, [(JOINTFM_1_GENERATION, _JOINTFM_1_VALUE)])
+
+    with caplog.at_level(logging.INFO, logger=backend_registry.__name__):
+        assert (
+            resolve_serving_backend(JOINTFM_1_GENERATION) is JOINTFM_1_SERVING_BACKEND
+        )
+    assert "bundled" in caplog.text
+
+
+def test_two_wheels_registering_one_generation_are_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _install_entry_points(
         monkeypatch,
         [
             (JOINTFM_1_GENERATION, _JOINTFM_1_VALUE),
-            (JOINTFM_1_GENERATION, "other.backend:BACKEND"),
+            (JOINTFM_1_GENERATION, "first.backend:BACKEND"),
+            (JOINTFM_1_GENERATION, "second.backend:BACKEND"),
         ],
     )
 
-    with pytest.raises(RuntimeError, match="several serving backends"):
+    with pytest.raises(RuntimeError, match="several installed serving backends"):
         resolve_serving_backend(JOINTFM_1_GENERATION)
 
 

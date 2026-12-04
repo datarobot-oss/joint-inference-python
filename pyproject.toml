@@ -43,7 +43,7 @@ jointfm-inference = "jointfm_inference.cli:main"
 
 # The inference backend registry: one serving backend per checkpoint generation marker.
 [project.entry-points."jointfm_inference.backends"]
-jointfm-1 = "jointfm_inference.model.inference.jointfm_1_backend:JOINTFM_1_SERVING_BACKEND"
+jointfm-1 = "jointfm_inference.interpreters.jointfm_1.backend:JOINTFM_1_SERVING_BACKEND"
 
 [dependency-groups]
 dev = [
@@ -122,5 +122,5 @@ exclude = ["build/", "dist/"]
 # torch declares `nn.Module.forward` as a mutable `Callable` attribute, so every
 # module that defines `forward` as a method trips this rule.
 [[tool.ty.overrides]]
-include = ["src/jointfm_inference/model/jointfm_1/**"]
+include = ["src/jointfm_inference/interpreters/jointfm_1/**"]
 rules = { incompatible-mutable-override = "ignore" }

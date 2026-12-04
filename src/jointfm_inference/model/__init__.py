@@ -12,4 +12,4 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Checkpoint loading, numerical building blocks, inference, and the HTTP service."""
+"""The inference session, the HTTP service, and the tools that probe and profile it."""

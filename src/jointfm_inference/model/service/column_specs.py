@@ -21,7 +21,7 @@ from http import HTTPStatus
 from typing import Any, cast
 
 from jointfm_inference.data.adapters import ColumnSpec
-from jointfm_inference.data.types import ROLES, RoleLiteral
+from jointfm_inference.interface.sample import ROLES, RoleLiteral
 
 from .errors import ServiceError, ServiceErrorCode
 from .validation import (

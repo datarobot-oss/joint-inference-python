@@ -70,21 +70,32 @@ change.
 
 ## Package layout
 
-| Package | Contents |
-|---|---|
-| `jointfm_inference.model.service` | HTTP service: environment configuration, checkpoint download, request validation, conditions, scoring, JSON serialization |
-| `jointfm_inference.model.service.wire_schema` | Every field and vocabulary of the HTTP contract, which the request parsers read and the OpenAPI document is generated from |
-| `jointfm_inference.model.inference` | Inference session, backend registry, backend-neutral contract, conditioning, the JointFM 1 serving backend |
-| `jointfm_inference.model.jointfm_1` | The JointFM 1 network, its Student-t mixture head, and its checkpoint loader |
-| `jointfm_inference.model` | Checkpoint reading, linear algebra, precision, and the command-line probe |
-| `jointfm_inference.cli` | The `jointfm-inference` command and its `serve`, `probe`, `profile`, and `schema` subcommands |
-| `jointfm_inference.data` | Canonical samples, request times, DataFrame conversion |
+The package has three layers. The server is the same for every model generation: settings, the
+HTTP contract, request validation, and the inference session. A model interpreter is the part
+that changes per generation: it loads that generation's checkpoint and turns a canonical request
+into a distribution. The interface sits between them, and is the only part of the package an
+interpreter may import.
+
+Imports point one way. The interface imports nothing else from the package, an interpreter imports
+only the interface and itself, and the server reaches an interpreter only through the backend
+registry, never by importing it. `tests/test_import_boundaries.py` enforces all three.
+
+| Package | Layer | Contents |
+|---|---|---|
+| `jointfm_inference.interface` | Interface | The protocols an interpreter implements, the canonical request and sample, conditioning requests, sample bounds, the checkpoint format, the time-index contract, precision, and stage timing |
+| `jointfm_inference.interpreters.jointfm_1` | Interpreter | The JointFM 1 network, its Student-t mixture head and conditioning algebra, its checkpoint loader, and the serving backend the `jointfm-1` entry point registers |
+| `jointfm_inference.model.inference` | Server | Inference session, backend registry, checkpoint loading through the registry, capacity envelope |
+| `jointfm_inference.model.service` | Server | HTTP service: environment configuration, checkpoint download, request validation, conditions, scoring, JSON serialization |
+| `jointfm_inference.model.service.wire_schema` | Server | Every field and vocabulary of the HTTP contract, which the request parsers read and the OpenAPI document is generated from |
+| `jointfm_inference.model` | Server | The command-line probe and profiler |
+| `jointfm_inference.data` | Server | Request times and DataFrame conversion into canonical samples |
+| `jointfm_inference.cli` | Server | The `jointfm-inference` command and its `serve`, `probe`, `profile`, and `schema` subcommands |
 
 ## Checkpoint format
 
 A checkpoint is a plain-data mapping saved with `torch.save` and loaded with `weights_only=True`.
 Its layout is versioned, and the runner reads exactly format version 1
-(`jointfm_inference.model.checkpoint`); a file of any other version, or with any entry outside the
+(`jointfm_inference.interface.checkpoint`); a file of any other version, or with any entry outside the
 layout, is refused before a backend is resolved:
 
 | Entry | Holds |

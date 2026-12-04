@@ -19,7 +19,7 @@ configures, exactly as ``serve`` does, and answers synthetic forecast requests
 in this process through the request path a ``/predict`` call takes, without
 the HTTP transport, so network transfer is not part of any figure. Requests
 run one at a time, which the stage timers of
-:mod:`jointfm_inference.core.timing` need for a per-request split.
+:mod:`jointfm_inference.interface.timing` need for a per-request split.
 
 Each case is one return mode at one column count, and for ``samples`` one
 sample count; the other return modes leave ``n_samples`` to the service
@@ -48,7 +48,7 @@ from typing import Any
 import numpy as np
 import torch
 
-from jointfm_inference.core.timing import (
+from jointfm_inference.interface.timing import (
     ENCODE_STAGE,
     ENCODER_STAGE,
     EXECUTE_STAGE,

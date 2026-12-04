@@ -32,7 +32,7 @@ from typing import Any, cast
 import orjson
 import torch
 
-from jointfm_inference.core.timing import (
+from jointfm_inference.interface.timing import (
     ENCODE_STAGE,
     EXECUTE_STAGE,
     READOUT_STAGE,
@@ -43,19 +43,16 @@ from jointfm_inference.core.timing import (
 )
 from jointfm_inference.data.adapters import DataFrameSchema, dataframe_to_canonical
 from jointfm_inference.data.time_index import build_canonical_query_sample
-from jointfm_inference.data.types import TIME_INDEX_MODES, TimeIndexModeLiteral
-from jointfm_inference.model.inference import (
+from jointfm_inference.interface.sample import TIME_INDEX_MODES, TimeIndexModeLiteral
+from jointfm_inference.interface.bounds import UnmetSampleBoundError
+from jointfm_inference.interface.conditions import ConditionalReadOut, ConditionRequest
+from jointfm_inference.interface.contract import (
     CanonicalInferenceRequest,
+    ConditionalDistributionResult,
     InferenceDistributionResult,
     InferenceRequestError,
-    JointFMInferenceSession,
-    UnmetSampleBoundError,
 )
-from jointfm_inference.model.inference.conditional_query import (
-    ConditionRequest,
-    ConditionalReadOut,
-)
-from jointfm_inference.model.inference.contract import ConditionalDistributionResult
+from jointfm_inference.model.inference import JointFMInferenceSession
 
 from .column_specs import (
     ColumnSpec,

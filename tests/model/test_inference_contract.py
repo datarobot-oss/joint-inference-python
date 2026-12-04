@@ -23,23 +23,25 @@ call it wraps.
 import pytest
 import torch
 
-from jointfm_inference.data.types import CanonicalSample
-from jointfm_inference.model.checkpoint import JOINTFM_1_GENERATION
-from jointfm_inference.model.inference import (
-    INFERENCE_RETURN_MODES,
+from jointfm_inference.interface.sample import CanonicalSample
+from jointfm_inference.interpreters.jointfm_1 import JOINTFM_1_GENERATION
+from jointfm_inference.interface.conditions import ConditionRequest
+from jointfm_inference.interface.contract import (
     CanonicalInferenceRequest,
     ConditionalDistributionResult,
-    ConditionRequest,
+    INFERENCE_RETURN_MODES,
     InferenceBackend,
     InferenceDistributionResult,
     InferenceRequestError,
-    JointFM1DistributionResult,
-    PredictorAdapter,
-    ServingBackend,
-    condition_at_position,
     normalize_head_name,
+    ServingBackend,
 )
-from jointfm_inference.model.inference.jointfm_1_backend import (
+from jointfm_inference.interpreters.jointfm_1.adapter import PredictorAdapter
+from jointfm_inference.interpreters.jointfm_1.conditional_query import (
+    condition_at_position,
+)
+from jointfm_inference.interpreters.jointfm_1.result import JointFM1DistributionResult
+from jointfm_inference.interpreters.jointfm_1.backend import (
     JOINTFM_1_SERVING_BACKEND,
     JointFM1InferenceBackend,
 )
