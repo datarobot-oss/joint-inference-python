@@ -17,6 +17,9 @@
 A column whose history defines no scale is refused instead of clamped,
 because a clamped scale collapses its forecast onto the last value and places
 any condition on it implausibly far from the forecast.
+
+The spread is accumulated in float64, so it holds at every float32 magnitude
+on every device and keeps the bits ``torch.std`` reads on the CPU.
 """
 
 import pytest
@@ -31,6 +34,43 @@ from tests.support.models import tiny_model
 
 _ROWS, _HORIZONS, _COLUMNS = 12, 3, 3
 _FLAT = 1
+
+_MPS = "mps"
+_DEVICES = ("cpu", _MPS)
+_MAGNITUDES = (4.2e-27, 1e-20, 1.0, 1e25, 1e30)
+"""An ordinary magnitude between two pairs whose squared deviations leave the float32 range."""
+_RELATIVE_SPREAD = 1e-3
+_SPREAD_ROWS = 64
+_FLOAT64_TOLERANCE = 1e-6
+_ORDINARY_BATCH, _ORDINARY_ROWS, _ORDINARY_COLUMNS = 64, 48, 8
+_ORDINARY_DECADES = 6.0
+
+
+def _on(device: str, tensor: torch.Tensor) -> torch.Tensor:
+    """Return ``tensor`` on ``device``, skipping the test on a host without that device."""
+    available = {"cpu": True, _MPS: torch.backends.mps.is_available()}
+    if not available[device]:
+        pytest.skip(f"{device} not available")
+    return tensor.to(device)
+
+
+def _past_at(magnitude: float) -> torch.Tensor:
+    """Return a ``(1, T, 1)`` float32 history at ``magnitude`` with a relative spread of 1e-3."""
+    generator = torch.Generator().manual_seed(2)
+    noise = torch.randn(_SPREAD_ROWS, generator=generator, dtype=torch.float64)
+    values = magnitude * (1.0 + _RELATIVE_SPREAD * noise)
+    return values.to(dtype=torch.float32).reshape(1, _SPREAD_ROWS, 1)
+
+
+def _ordinary_past() -> torch.Tensor:
+    """Return ``(B, T, D)`` float32 random walks around levels, in units from 1e-6 to 1e6."""
+    generator = torch.Generator().manual_seed(3)
+    shape = (_ORDINARY_BATCH, _ORDINARY_ROWS, _ORDINARY_COLUMNS)
+    column = (_ORDINARY_BATCH, 1, _ORDINARY_COLUMNS)
+    walk = torch.randn(shape, generator=generator).cumsum(dim=1)
+    level = 10.0 * torch.randn(column, generator=generator)
+    decades = _ORDINARY_DECADES * (2.0 * torch.rand(column, generator=generator) - 1.0)
+    return (level + walk) * 10.0**decades
 
 
 def _past() -> torch.Tensor:
@@ -92,3 +132,54 @@ def test_columns_take_the_last_value_and_history_spread() -> None:
 
     torch.testing.assert_close(center, past[:, -1:, :])
     torch.testing.assert_close(scale, past.std(dim=1, keepdim=True, unbiased=False))
+
+
+@pytest.mark.parametrize("device", _DEVICES)
+@pytest.mark.parametrize("magnitude", _MAGNITUDES)
+def test_spread_and_scale_hold_across_the_float32_range(
+    magnitude: float, device: str
+) -> None:
+    """A column at any float32 magnitude reads its float64 spread on every device.
+
+    A device that accumulates ``torch.std`` in float32 underflows the squared
+    deviations to a spread of 0 at the two small magnitudes and overflows
+    them to infinity at the two large ones.
+    """
+    past = _past_at(magnitude)
+    exact = past.to(dtype=torch.float64).std(dim=1, keepdim=True, unbiased=False)
+    cells = _on(device, past)
+
+    degenerate, spread, _magnitude = history_scale_degeneracy(cells)
+    _center, scale = input_scale(cells)
+
+    assert degenerate.tolist() == [[False]]
+    assert scale.dtype == torch.float32
+    assert scale.device.type == torch.device(device).type
+    torch.testing.assert_close(
+        spread.cpu().to(dtype=torch.float64),
+        exact.squeeze(1),
+        rtol=_FLOAT64_TOLERANCE,
+        atol=0.0,
+    )
+    torch.testing.assert_close(
+        scale.cpu().to(dtype=torch.float64), exact, rtol=_FLOAT64_TOLERANCE, atol=0.0
+    )
+
+
+def test_ordinary_columns_keep_the_bits_of_the_cpu_standard_deviation() -> None:
+    """Spread and scale equal ``torch.std`` on the CPU bit for bit.
+
+    A request is then answered on the CPU as before the spread was
+    accumulated in float64 explicitly. Compared through integer views, so a
+    signed zero would count.
+    """
+    past = _ordinary_past()
+    plain_spread = past.std(dim=-2, unbiased=False)
+    plain_scale = past.std(dim=1, keepdim=True, unbiased=False)
+
+    degenerate, spread, _magnitude = history_scale_degeneracy(past)
+    _center, scale = input_scale(past)
+
+    assert not bool(degenerate.any())
+    assert torch.equal(spread.view(torch.int32), plain_spread.view(torch.int32))
+    assert torch.equal(scale.view(torch.int32), plain_scale.view(torch.int32))

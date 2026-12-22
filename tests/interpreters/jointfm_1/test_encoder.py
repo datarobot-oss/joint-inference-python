@@ -20,7 +20,8 @@ import torch
 from jointfm_inference.interpreters.jointfm_1.encoder import (
     FactoredEncoder,
     FactoredEncoderLayer,
-    _query_row_isolation_mask,
+    _query_row_key_mask,
+    _TimeAttentionBlock,
 )
 
 GRID_BATCH = 2
@@ -29,6 +30,9 @@ GRID_COLUMNS = 3
 GRID_CHANNELS = 8
 QUERY_ROWS = 3
 PERTURBATION = 5.0
+ROUNDING_TOLERANCE = 1e-12
+# (history rows, query rows): a usual grid, a one-row history, one query row.
+SPLIT_CASES = ((5, 3), (1, 4), (6, 1))
 
 
 def _grid_layer(*, time_blocks: int, row_blocks: int) -> FactoredEncoderLayer:
@@ -118,21 +122,64 @@ def test_row_blocks_attend_across_columns_within_one_step() -> None:
     torch.testing.assert_close(shifted[:, :-1], baseline[:, :-1])
 
 
-def test_isolation_mask_blocks_history_to_query_and_query_to_query() -> None:
-    mask = _query_row_isolation_mask(2, 2, torch.device("cpu"))
+def test_query_row_key_mask_admits_the_history_and_the_own_row() -> None:
+    mask = _query_row_key_mask(2, 2, torch.device("cpu"))
     assert mask is not None
     expected = torch.tensor(
         [
-            [False, False, True, True],
-            [False, False, True, True],
-            [False, False, False, True],
-            [False, False, True, False],
+            [True, True, True, False],
+            [True, True, False, True],
         ]
     )
     assert torch.equal(mask, expected)
-    assert _query_row_isolation_mask(4, 0, torch.device("cpu")) is None
+    assert _query_row_key_mask(4, 0, torch.device("cpu")) is None
     with pytest.raises(ValueError, match="query_rows"):
-        _query_row_isolation_mask(4, -1, torch.device("cpu"))
+        _query_row_key_mask(4, -1, torch.device("cpu"))
+    with pytest.raises(ValueError, match="T_ctx"):
+        _query_row_key_mask(0, 2, torch.device("cpu"))
+
+
+@pytest.mark.parametrize(("history_rows", "query_rows"), SPLIT_CASES)
+def test_time_block_split_equals_the_masked_call_up_to_rounding(
+    history_rows: int, query_rows: int
+) -> None:
+    """The two-call time block is the masked single call in another order.
+
+    A blocked pair enters the masked softmax as ``exp(-inf) = 0``, so a history
+    row's softmax over all rows is its softmax over the history rows, and a
+    query row's is unchanged when the history rows leave its call. The
+    reference is the earlier served form: one ``nn.MultiheadAttention`` call
+    over all rows under the ``(rows, rows)`` mask that is ``True`` at a
+    blocked pair.
+    """
+    torch.manual_seed(0)
+    block = _TimeAttentionBlock(GRID_CHANNELS, 2, 1e-5).double().eval()
+    rows = history_rows + query_rows
+    generator = torch.Generator().manual_seed(1)
+    columns = torch.randn(
+        GRID_BATCH,
+        GRID_COLUMNS,
+        rows,
+        GRID_CHANNELS,
+        dtype=torch.float64,
+        generator=generator,
+    )
+    blocked = torch.zeros(rows, rows, dtype=torch.bool)
+    blocked[:history_rows, history_rows:] = True
+    blocked[history_rows:, history_rows:] = ~torch.eye(query_rows, dtype=torch.bool)
+    lanes = columns.reshape(GRID_BATCH * GRID_COLUMNS, rows, GRID_CHANNELS)
+
+    with torch.no_grad():
+        mixed, _ = block.attn(
+            lanes, lanes, lanes, attn_mask=blocked, need_weights=False
+        )
+        reference = block.norm(lanes + mixed).view_as(columns)
+        output = block(
+            columns, _query_row_key_mask(history_rows, query_rows, columns.device)
+        )
+
+    deviation = float((output - reference).abs().max() / reference.abs().max())
+    assert deviation <= ROUNDING_TOLERANCE, deviation
 
 
 def test_history_rows_never_read_query_rows() -> None:

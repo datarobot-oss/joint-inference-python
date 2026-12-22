@@ -211,6 +211,60 @@ class ColumnTailReadout(nn.Module):
         return _pad_columns(self.output(features), capacity)
 
 
+class HistoryShareReadout(nn.Module):
+    """Emit each column's raw history share per component from the location readout's features.
+
+    ``forward(features, capacity)`` takes the per-column hidden features
+    ``(B, H, D_active, hidden)`` of :meth:`ColumnLocationReadout.features`
+    and returns the raw shares ``(B, H, K, capacity)`` of the history
+    correlation term
+    (:mod:`jointfm_inference.interpreters.jointfm_1.history_correlation`);
+    absent columns get a raw share of zero. One bias-free projection applied
+    to every column's own features ties no output to a column position, so
+    permuting the columns permutes the shares. A projection of zeros gives
+    every column the initial share.
+    """
+
+    def __init__(self, *, hidden: int, n_components: int) -> None:
+        """Build the zero-initialized bias-free projection of ``hidden`` features.
+
+        Raises:
+            ValueError: on a non-positive size.
+        """
+        super().__init__()
+        for name, value in (("hidden", hidden), ("n_components", n_components)):
+            if int(value) <= 0:
+                raise ValueError(f"{name} must be positive, got {value}")
+        self.hidden = int(hidden)
+        self.n_components = int(n_components)
+        self.output = nn.Linear(self.hidden, self.n_components, bias=False)
+        nn.init.zeros_(self.output.weight)
+
+    def forward(self, features: Tensor, capacity: int) -> Tensor:
+        """Return the raw shares ``(B, H, K, capacity)``.
+
+        Raises:
+            ValueError: when ``features`` is not ``(B, H, D_active, hidden)``
+                or carries more columns than ``capacity``.
+        """
+        if features.dim() != 4 or features.shape[-1] != self.hidden:
+            raise ValueError(
+                f"features must have shape (B, H, D_active, {self.hidden}), got "
+                f"{tuple(features.shape)}"
+            )
+        return _pad_columns(self.output(features), capacity).permute(0, 1, 3, 2)
+
+
+def padded_column_factor(
+    column_factor: ColumnFactorReadout,
+    column_tokens: Tensor,
+    hidden: Tensor,
+    capacity: int,
+) -> Tensor:
+    """Return the factor ``U`` ``(B, H, K, capacity, rank)``, with zero rows for absent columns."""
+    return _pad_columns(column_factor(column_tokens, hidden), capacity)
+
+
 def emit_lowrank_covariance(
     *,
     raw_diag: Tensor,
@@ -235,7 +289,7 @@ def emit_lowrank_covariance(
             f"raw_diag must have shape {expected}, got {tuple(raw_diag.shape)}"
         )
     floored = torch.clamp(F.softplus(raw_diag), max=MAX_SOFTPLUS) + min_scale
-    factor = _pad_columns(column_factor(column_tokens, hidden), capacity)
+    factor = padded_column_factor(column_factor, column_tokens, hidden, capacity)
     return {
         "lowrank_diag": floored.to(dtype=dtype),
         "lowrank_U": factor.to(dtype=dtype),
@@ -251,5 +305,7 @@ __all__ = [
     "ColumnFactorReadout",
     "ColumnLocationReadout",
     "ColumnTailReadout",
+    "HistoryShareReadout",
     "emit_lowrank_covariance",
+    "padded_column_factor",
 ]

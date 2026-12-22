@@ -31,6 +31,11 @@ from jointfm_inference.interface.timing import (
     SAMPLE_GAUSSIAN_STAGE,
     CudaTimer,
 )
+from jointfm_inference.interpreters.jointfm_1.history_correlation import (
+    HISTORY_CORRELATION_MODES,
+    NO_HISTORY_CORRELATION,
+    emit_history_lowrank_covariance,
+)
 from jointfm_inference.interpreters.jointfm_1.marginals import (
     mixture_mean,
     mixture_quantiles,
@@ -41,7 +46,9 @@ from jointfm_inference.interpreters.jointfm_1.readouts import (
     ColumnFactorReadout,
     ColumnLocationReadout,
     ColumnTailReadout,
+    HistoryShareReadout,
     emit_lowrank_covariance,
+    padded_column_factor,
 )
 from jointfm_inference.interpreters.jointfm_1.tail_map import (
     TAIL_LOWER_KEY,
@@ -150,6 +157,15 @@ class StudentTHead(nn.Module):
     The network attaches the map's anchors after it rescales the mixture to
     data units, so every distribution method takes a mapping that carries
     the whole map, and refuses one that does not match the head.
+
+    A head built with ``history_correlation`` other than ``"none"`` adds the
+    history correlation term
+    (:mod:`jointfm_inference.interpreters.jointfm_1.history_correlation`) to
+    every component's scale matrix: :class:`HistoryShareReadout` decodes each
+    column's share from the location readout's features, ``forward`` also
+    takes the correlation of the history's row changes, and ``lowrank_U``
+    widens to ``rank + D_active`` columns, which every consumer of the pair
+    reads from its last axis.
     """
 
     def __init__(
@@ -164,14 +180,25 @@ class StudentTHead(nn.Module):
         min_df: float,
         min_scale: float,
         tail_parameter_bounds: Optional[tuple[float, float]] = None,
+        history_correlation: str = NO_HISTORY_CORRELATION,
     ):
         """Build the trunk, the pooled projections, and the per-column readouts.
 
         ``tail_parameter_bounds`` is the ``(minimum, maximum)`` of every tail
         parameter of a head with a per-column tail map, ``None`` for a head
-        without one.
+        without one. ``history_correlation`` is one of
+        ``HISTORY_CORRELATION_MODES``; any mode but ``"none"`` gives the head
+        its history share readout.
+
+        Raises:
+            ValueError: on an unknown ``history_correlation``.
         """
         super().__init__()
+        if history_correlation not in HISTORY_CORRELATION_MODES:
+            raise ValueError(
+                f"history_correlation must be one of {HISTORY_CORRELATION_MODES}, "
+                f"got {history_correlation!r}"
+            )
         self.D = D
         self.K = K
         self.min_df = min_df
@@ -208,8 +235,18 @@ class StudentTHead(nn.Module):
             if tail_parameter_bounds is None
             else ColumnTailReadout(hidden=trunk_hidden)
         )
+        self.column_history = (
+            None
+            if history_correlation == NO_HISTORY_CORRELATION
+            else HistoryShareReadout(hidden=trunk_hidden, n_components=K)
+        )
 
-    def forward(self, x: Tensor, column_tokens: Tensor) -> Dict[str, Tensor]:
+    def forward(
+        self,
+        x: Tensor,
+        column_tokens: Tensor,
+        history_correlation: Optional[Tensor] = None,
+    ) -> Dict[str, Tensor]:
         """Map the pooled context and the per-column tokens to mixture parameters.
 
         Args:
@@ -218,7 +255,22 @@ class StudentTHead(nn.Module):
                 tokens; absent columns up to the capacity ``D`` get zero
                 factor rows and sit at the shared base, and a head with a
                 tail map gives them the identity map.
+            history_correlation: ``(B, D_active, D_active)`` correlation of
+                the history's row changes (``row_change_correlation``),
+                required by a head with the history correlation term and
+                refused by one without.
+
+        Raises:
+            ValueError: when ``history_correlation`` is given exactly when
+                the head has no history correlation term.
         """
+        if (history_correlation is not None) != (self.column_history is not None):
+            raise ValueError(
+                "StudentTHead "
+                f"{'has' if self.column_history is not None else 'has no'} history "
+                "correlation term, but the history's correlation was "
+                f"{'not given' if history_correlation is None else 'given'}"
+            )
         h = self.trunk(x)
         column_features = self.column_location.features(column_tokens, h)
         column_terms = self.column_location.terms(column_features, capacity=self.D)
@@ -233,18 +285,34 @@ class StudentTHead(nn.Module):
         if df.dtype != logits.dtype:
             df = df.to(dtype=logits.dtype)
         out = {"logits": logits, "means": means, "df": df}
-        out.update(
-            emit_lowrank_covariance(
-                raw_diag=self.raw_diag_base(h).unsqueeze(-1)
-                + column_terms[..., RAW_DIAG_OUTPUT],
-                column_factor=self.column_factor,
-                hidden=h,
-                column_tokens=column_tokens,
-                capacity=self.D,
-                min_scale=self.min_scale,
-                dtype=logits.dtype,
-            )
+        raw_diag = (
+            self.raw_diag_base(h).unsqueeze(-1) + column_terms[..., RAW_DIAG_OUTPUT]
         )
+        if self.column_history is not None and history_correlation is not None:
+            out.update(
+                emit_history_lowrank_covariance(
+                    raw_diag=raw_diag,
+                    factor=padded_column_factor(
+                        self.column_factor, column_tokens, h, self.D
+                    ),
+                    raw_share=self.column_history(column_features, self.D),
+                    correlation=history_correlation,
+                    min_scale=self.min_scale,
+                    dtype=logits.dtype,
+                )
+            )
+        else:
+            out.update(
+                emit_lowrank_covariance(
+                    raw_diag=raw_diag,
+                    column_factor=self.column_factor,
+                    hidden=h,
+                    column_tokens=column_tokens,
+                    capacity=self.D,
+                    min_scale=self.min_scale,
+                    dtype=logits.dtype,
+                )
+            )
         if self.column_tail is not None and self.tail_parameter_bounds is not None:
             minimum, maximum = self.tail_parameter_bounds
             # Squashed in float32: a reduced precision would round the tail

@@ -52,6 +52,29 @@ def test_forward_emits_data_space_parameters_for_the_active_columns() -> None:
     assert out[AUTO_STANDARDIZATION_SCALE_KEY].shape == (BATCH, 1, COLUMNS)
 
 
+def test_history_values_are_embedded_in_float32_under_reduced_precision() -> None:
+    """A bf16 forward embeds each history value at full precision.
+
+    bf16 keeps 8 significant bits, so 1.500 and 1.502 are one bf16 value; an
+    embedding that ran under autocast gave both rows the same token and lost
+    the row-to-row changes of every smooth column.
+    """
+    model = tiny_model()
+    past = torch.tensor([[[1.500], [1.502], [1.504]]])
+    time_indices = torch.arange(3)
+    assert past.to(torch.bfloat16)[0, 0, 0] == past.to(torch.bfloat16)[0, 1, 0]
+
+    with torch.no_grad():
+        exact = model._history_tokens(past, time_indices)
+        with torch.autocast("cpu", dtype=torch.bfloat16):
+            reduced = model._history_tokens(past, time_indices)
+
+    assert reduced.dtype == torch.float32
+    torch.testing.assert_close(reduced, exact, rtol=0.0, atol=0.0)
+    time_step = model.time_embed(time_indices)
+    assert not torch.equal(reduced[0, 0] - time_step[0], reduced[0, 1] - time_step[1])
+
+
 def test_a_horizon_forecast_does_not_depend_on_the_other_queried_horizons() -> None:
     model = tiny_model()
     past = _past()

@@ -31,6 +31,9 @@ from jointfm_inference.interpreters.jointfm_1.head import (
     AUTO_STANDARDIZATION_SCALE_KEY,
     StudentTHead,
 )
+from jointfm_inference.interpreters.jointfm_1.history_correlation import (
+    row_change_correlation,
+)
 from jointfm_inference.interpreters.jointfm_1.input_scale import input_scale
 from jointfm_inference.interpreters.jointfm_1.marginals import attach_column_anchors
 from jointfm_inference.interpreters.jointfm_1.pooling import _PMA
@@ -139,21 +142,30 @@ class JointFM(nn.Module):
                 and cfg.head_tail_parameter_max is not None
                 else None
             ),
+            history_correlation=cfg.head_history_correlation,
         )
 
     def _history_tokens(self, past: Tensor, time_indices: Tensor) -> Tensor:
-        """Return ``(B, T * D, d_model)`` time-major tokens of the standardized history."""
+        """Return ``(B, T * D, d_model)`` time-major tokens of the standardized history.
+
+        The value is embedded in the embedding weights' precision under every
+        model precision, so the tokens are the same in a reduced-precision
+        forward as in a float32 one.
+        """
         batch_size, T_ctx, active_dim = past.shape
         device = past.device
         time_idx = time_indices.view(1, T_ctx, 1).expand(batch_size, T_ctx, active_dim)
         token_type = self.token_type_embed(
             torch.full((1,), PAST_TOKEN_TYPE, device=device, dtype=torch.long)
         ).view(1, 1, 1, -1)
-        tokens = (
-            self.combine(self.value_embed(past.unsqueeze(-1)))
-            + self.time_embed(time_idx)
-            + token_type
-        )
+        # In the weights' precision whatever the model precision: autocast
+        # would round each value to the reduced dtype's significant bits (8
+        # for bf16) ahead of the embedding, which merges neighboring rows of a
+        # smooth column.
+        values = past.unsqueeze(-1).to(dtype=self.value_embed.weight.dtype)
+        with torch.autocast(device_type=device.type, enabled=False):
+            value_tokens = self.combine(self.value_embed(values))
+        tokens = value_tokens + self.time_embed(time_idx) + token_type
         return tokens.view(batch_size, T_ctx * active_dim, self.cfg.d_model)
 
     def _query_tokens(
@@ -235,7 +247,8 @@ class JointFM(nn.Module):
 
         with CudaTimer(ENCODER_STAGE, past.device):
             center, scale = input_scale(past)
-            history = self._history_tokens((past - center) / scale, past_time_indices)
+            standardized = (past - center) / scale
+            history = self._history_tokens(standardized, past_time_indices)
             horizon_count = horizons.shape[0]
             queries = self._query_tokens(horizons, past_time_indices[-1], active_dim)
             encoded = self.encoder(
@@ -250,7 +263,13 @@ class JointFM(nn.Module):
                 batch_size, horizon_count, active_dim, self.cfg.d_model
             )
             params = self.head(
-                self._pool_horizons(column_tokens), column_tokens=column_tokens
+                self._pool_horizons(column_tokens),
+                column_tokens=column_tokens,
+                history_correlation=(
+                    row_change_correlation(standardized)
+                    if self.cfg.has_history_correlation
+                    else None
+                ),
             )
 
             out = dict(params)

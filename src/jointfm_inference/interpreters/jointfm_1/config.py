@@ -31,6 +31,10 @@ from collections.abc import Mapping
 from dataclasses import MISSING, dataclass, fields
 from typing import Any, Optional
 
+from jointfm_inference.interpreters.jointfm_1.history_correlation import (
+    HISTORY_CORRELATION_MODES,
+    NO_HISTORY_CORRELATION,
+)
 from jointfm_inference.interpreters.jointfm_1.tail_map import (
     TAIL_PARAMETER_CEILING,
     TAIL_PARAMETER_FLOOR,
@@ -87,6 +91,14 @@ class JointFMConfig:
             forecast is the Student-t mixture itself.
         head_tail_parameter_max: Upper bound of every column's two tail
             parameters; set exactly when ``head_tail_parameter_min`` is.
+        head_history_correlation: History correlation term of the head's
+            component scale matrices
+            (:mod:`jointfm_inference.interpreters.jointfm_1.history_correlation`),
+            one of ``HISTORY_CORRELATION_MODES``. ``"row_changes"`` gives the
+            head its history share readout and lets a share of each column's
+            own variance follow the correlation of the history's row changes;
+            ``"none"`` (a ``cfg`` without the key) is the head without the
+            term.
     """
 
     num_layers: int
@@ -117,20 +129,31 @@ class JointFMConfig:
     sign_symmetric_prediction: bool = False
     head_tail_parameter_min: Optional[float] = None
     head_tail_parameter_max: Optional[float] = None
+    head_history_correlation: str = NO_HISTORY_CORRELATION
 
     @property
     def has_tail_map(self) -> bool:
         """Whether the head maps every column through its per-column tail map."""
         return self.head_tail_parameter_min is not None
 
+    @property
+    def has_history_correlation(self) -> bool:
+        """Whether the head's scale matrices carry the history correlation term."""
+        return self.head_history_correlation != NO_HISTORY_CORRELATION
+
     def __post_init__(self) -> None:
-        """Refuse sizes the network cannot be built with, a non-bool switch, and bad tail bounds."""
+        """Refuse sizes the network cannot be built with, a non-bool switch, bad tail bounds, and an unknown history correlation term."""
         if not isinstance(self.sign_symmetric_prediction, bool):
             raise TypeError(
                 "sign_symmetric_prediction must be a bool, got "
                 f"{type(self.sign_symmetric_prediction).__name__}"
             )
         self._require_tail_bounds()
+        if self.head_history_correlation not in HISTORY_CORRELATION_MODES:
+            raise ValueError(
+                "head_history_correlation must be one of "
+                f"{HISTORY_CORRELATION_MODES}, got {self.head_history_correlation!r}"
+            )
         positive = (
             "num_layers",
             "column_capacity",
@@ -234,8 +257,9 @@ class JointFMConfig:
     def from_mapping(cls, raw: Mapping[str, Any]) -> "JointFMConfig":
         """Build the config from a checkpoint's ``cfg`` mapping.
 
-        A field with a default (``sign_symmetric_prediction`` and the two
-        tail parameter bounds) may be absent and then takes it.
+        A field with a default (``sign_symmetric_prediction``, the two tail
+        parameter bounds, and ``head_history_correlation``) may be absent and
+        then takes it.
 
         Raises:
             ValueError: when a field without a default is missing or the
