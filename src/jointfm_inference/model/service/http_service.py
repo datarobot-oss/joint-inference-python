@@ -29,7 +29,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from http import HTTPStatus
 from typing import Any, cast
 
-import orjson
+import meteorjson
 import torch
 
 from jointfm_inference.interface.timing import (
@@ -197,7 +197,8 @@ class JointFMHTTPService:
         plain lists of floats, each the shortest decimal of its float32 value.
         """
         return cast(
-            dict[str, Any], orjson.loads(self.predict_response_bytes(request_payload))
+            dict[str, Any],
+            meteorjson.loads(self.predict_response_bytes(request_payload)),
         )
 
     def predict_response_bytes(self, request_payload: Mapping[str, Any]) -> bytes:

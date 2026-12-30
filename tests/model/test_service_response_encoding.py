@@ -138,7 +138,7 @@ def test_forecast_slices_keep_the_requested_columns_in_request_order() -> None:
 
 @pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
 def test_values_the_wire_would_misread_as_missing_are_refused(value: float) -> None:
-    """orjson writes NaN and infinities as null, so neither may leave unchecked."""
+    """meteorjson writes NaN and infinities as null, so neither may leave unchecked."""
     draws = torch.tensor([[[[1.5, value]]]])
 
     with pytest.raises(RuntimeError, match="must be finite"):
