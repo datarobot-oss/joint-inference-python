@@ -15,15 +15,15 @@
 """Tensor-to-JSON serialization helpers for inference responses.
 
 Forecast arrays leave the device as contiguous float32 NumPy arrays and are
-written to JSON by :func:`encode_response` with orjson, which formats a NumPy
+written to JSON by :func:`encode_response` with meteorjson, which formats a NumPy
 array directly instead of first expanding it into nested Python lists. That
 expansion is what dominates a large sample response: a Python float plus its
 list slot costs about ten times the four bytes of the float32 it holds, and
 the standard-library encoder then walks every one of those objects. The wire
-format is unchanged — the same JSON document with the same nesting; orjson
+format is unchanged — the same JSON document with the same nesting; meteorjson
 writes each float32 as the shortest decimal that reads back to the same value.
 
-orjson writes NaN and both infinities as ``null``, which a client would read as
+meteorjson writes NaN and both infinities as ``null``, which a client would read as
 a missing value. Values are therefore checked before encoding, so a
 non-finite value fails here instead of reaching a client.
 """
@@ -33,21 +33,21 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+import meteorjson
 import numpy as np
-import orjson
 import torch
 
-RESPONSE_ENCODING_OPTIONS = orjson.OPT_SERIALIZE_NUMPY | orjson.OPT_SORT_KEYS
+RESPONSE_ENCODING_OPTIONS = meteorjson.OPT_SERIALIZE_NUMPY | meteorjson.OPT_SORT_KEYS
 
 
 def encode_response(payload: Mapping[str, Any]) -> bytes:
     """Encode one response payload, NumPy arrays included, as UTF-8 JSON bytes.
 
     Keys are sorted so equal payloads encode to equal bytes. Raises
-    ``orjson.JSONEncodeError`` for values JSON cannot carry, such as a
+    ``meteorjson.JSONEncodeError`` for values JSON cannot carry, such as a
     non-contiguous array or a non-string key.
     """
-    return orjson.dumps(payload, option=RESPONSE_ENCODING_OPTIONS)
+    return meteorjson.dumps(payload, option=RESPONSE_ENCODING_OPTIONS)
 
 
 def _float32_array(tensor: torch.Tensor) -> np.ndarray:

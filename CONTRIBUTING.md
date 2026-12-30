@@ -68,6 +68,20 @@ macOS; every other check gives the same answer on either platform. The ruleset r
 `CI passed` job, which fails when any CI job fails, so adding or renaming a job needs no ruleset
 change.
 
+### Python dependency updates
+
+Run `task deps:security -- --dry-run` from the repository root to preview
+targeted security upgrades. Run `task deps:security` to update the locks and
+check them again. This needs a recent uv with `uv audit` and network access.
+It reports advisories without a published fix and fails if a new or fixable
+advisory remains. Review the diff even on failure, since uv may have updated
+a lock before the final audit.
+
+For a routine update, run `uv lock -P PACKAGE` in the directory that owns the
+lock. Both commands honor the project constraints and leave installed packages
+alone. When ready, run `uv sync --locked` in that directory for the default
+environment and run the relevant tests.
+
 ## Package layout
 
 The package has three layers. The server is the same for every model generation: settings, the
