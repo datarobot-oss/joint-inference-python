@@ -27,8 +27,8 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
+    "meteorjson>=3.13.0",
     "numpy",
-    "orjson>=3.11",
     "pandas",
     "scipy",
     "torch>=2.15.0",
@@ -65,7 +65,7 @@ deploy = [
 
 [tool.uv]
 required-version = ">=0.10"
-exclude-newer = "14 days"
+exclude-newer = "7 days"
 # Windows is unsupported; resolve the lock only for the supported platforms.
 environments = ["sys_platform == 'linux'", "sys_platform == 'darwin'"]
 
